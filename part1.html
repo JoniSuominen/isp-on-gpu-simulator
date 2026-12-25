@@ -10,24 +10,23 @@
 <body>
 <header><a href="index.html">Course map</a> · <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator">Code on GitHub</a></header>
 <main>
-<h1>Part 1: See a raw image</h1>
+<h1 id="part-1-see-a-raw-image">Part 1: See a raw image</h1>
 <p>By the end, your program loads sensor data and exports a picture. You compile everything by hand, so you know what CMake does for you in Part 2.</p>
 <p>You will be able to compile and link C++ by hand, load binary data, handle errors and split code into files.</p>
-<h2>Setup</h2>
-<p>Get the code first:</p>
+<h2 id="setup">Setup</h2>
+<p>You need Git, <a href="https://nodejs.org/">Node</a> 22.2 or newer, an editor and a C++20 compiler. No GPU yet.</p>
+<ul><li><strong>Windows:</strong> use WSL, which runs Linux inside Windows. Run <code>wsl --install</code> in PowerShell as administrator and reboot if asked. Do everything else in the Ubuntu terminal, and clone into your Linux home folder, not <code>/mnt/c</code>.</li><li><strong>Linux, including WSL:</strong> install GCC and Git. On Ubuntu: <code>sudo apt update &amp;&amp; sudo apt install build-essential git</code>. Ubuntu's own Node package may be too old; install <a href="https://github.com/nvm-sh/nvm#installing-and-updating">nvm</a>, then run <code>nvm install 22</code>.</li><li><strong>Mac:</strong> run <code>xcode-select --install</code>.</li></ul>
+<p>Then get the code:</p>
 <div class="code"><pre tabindex="0"><code>git clone https://github.com/JoniSuominen/isp-on-gpu-simulator.git
 cd isp-on-gpu-simulator</code></pre></div>
-<p>You need Git, <a href="https://nodejs.org/">Node</a> 22.2 or newer, an editor and a C++20 compiler. No GPU yet.</p>
-<ul><li><strong>Windows:</strong> install Visual Studio Build Tools 2022 with the &quot;Desktop development with C++&quot; workload. Use <strong>Developer PowerShell for VS 2022</strong> as your terminal.</li><li><strong>Linux or WSL:</strong> install GCC, for example with your distribution's <code>build-essential</code> package.</li><li><strong>Mac:</strong> run <code>xcode-select --install</code>.</li></ul>
-<p>Run every command from the repository's top folder.</p>
+<p>Run every command from the repository's top folder. To edit from WSL, install VS Code on Windows with its <strong>WSL</strong> extension, then run <code>code .</code> in that folder.</p>
+<p>Prefer Microsoft's compiler? See <a href="#native-windows">native Windows</a> at the end.</p>
 <details id="ex-1-1" open><summary>1.1 Compile something</summary>
 <p>Open <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/src/main.cpp"><code>isp/src/main.cpp</code></a>. Make it print exactly <code>isp 0.1</code>.</p>
 <p>Create the output folder once:</p>
 <div class="code"><pre tabindex="0"><code>mkdir isp/build</code></pre></div>
-<p>Compile on Linux, WSL or Mac (on Mac, <code>g++</code> is Apple Clang):</p>
+<p>Compile (on Mac, <code>g++</code> is Apple Clang):</p>
 <div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g isp/src/main.cpp -o isp/build/isp</code></pre></div>
-<p>Compile on Windows:</p>
-<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe</code></pre></div>
 <p>Check:</p>
 <div class="code"><pre tabindex="0"><code>node isp/check.mjs 1.1</code></pre></div>
 <p><strong>Try this:</strong> delete a semicolon, compile, and read only the <em>first</em> error. Later errors are often fallout from it.</p>
@@ -105,19 +104,24 @@ int Range::length() const { return high_ - low_; }</code></pre></div>
 <p>Now create <code>isp/src/raw_image.hpp</code> (declarations) and <code>isp/src/raw_image.cpp</code> (definitions), with a class <code>isp::RawImage</code>:</p>
 <ul><li>The constructor takes width, height and a vector of pixels. It throws <code>std::invalid_argument</code> if they don't fit together.</li><li><code>width()</code> and <code>height()</code>.</li><li><code>at(x, y)</code> returns a pixel, or throws <code>std::out_of_range</code>.</li></ul>
 <p>The supplied <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/raw_image_test.cpp">test</a> shows how it is used. Then make <code>main.cpp</code> use your class too.</p>
-<p>You now build two programs from shared code. Linux, WSL or Mac:</p>
+<p>You now build two programs from shared code:</p>
 <div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g isp/src/main.cpp isp/src/raw_image.cpp -o isp/build/isp
 g++ -std=c++20 -Wall -Wextra -g isp/tests/raw_image_test.cpp isp/src/raw_image.cpp -o isp/build/raw_image_test</code></pre></div>
-<p>Windows:</p>
-<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe
-cl /nologo /std:c++20 /EHsc /W4 /Zi isp\tests\raw_image_test.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\raw_image_test.exe</code></pre></div>
 <p>Check: <code>node isp/check.mjs 1.5</code></p>
 <p><strong>Try this:</strong> leave <code>raw_image.cpp</code> out of the first command. That is a <em>linker</em> error: the compiler saw the declaration, but nobody supplied the definition.</p>
 </details>
 <p>Done? Commit your work. Those long compile commands are why Part 2 starts with CMake.</p>
-<h2>If you get stuck</h2>
+<h2 id="if-you-get-stuck">If you get stuck</h2>
 <p>All worked tutorials unless noted. Links checked 2026-12-25.</p>
 <ul><li>1.1 and 1.5: <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-the-compiler-linker-and-libraries/">compiler, linker and libraries</a></li><li>1.2 and 1.4: <a href="https://www.learncpp.com/cpp-tutorial/basic-file-io/">basic file I/O</a></li><li>1.5: <a href="https://www.learncpp.com/cpp-tutorial/header-files/">header files</a> and <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-classes/">introduction to classes</a></li><li>Any time: <a href="https://github.com/isocpp/CppCoreGuidelines/blob/master/CppCoreGuidelines.md">C++ Core Guidelines</a> (reference; look up one rule at a time)</li></ul>
+<h2 id="native-windows">Native Windows</h2>
+<p>Optional: only if you don't use WSL. Install Visual Studio Build Tools 2022 with the &quot;Desktop development with C++&quot; workload and use <strong>Developer PowerShell for VS 2022</strong>.</p>
+<p>Exercises 1.1 to 1.4:</p>
+<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe</code></pre></div>
+<p>Exercise 1.5:</p>
+<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe
+cl /nologo /std:c++20 /EHsc /W4 /Zi isp\tests\raw_image_test.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\raw_image_test.exe</code></pre></div>
+<p><code>cl</code> needs more flags than <code>g++</code>: <code>/EHsc</code> turns on standard exceptions, and <code>/Fo</code>, <code>/Fd</code> and <code>/Fe</code> say where to put the object files, debug data and program.</p>
 </main>
 <script src="app.js"></script>
 </body>
