@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build an ISP simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator">Code on GitHub</a></header>
+<main>
+<h1>Build an ISP simulator</h1>
+<figure><img src="raw.png" width="256" height="192" alt="Twelve gray patches with a fine checkerboard texture"><figcaption>What you export in Part 1: synthetic sensor data, before color is reconstructed.</figcaption></figure>
+<p>An ISP (image signal processor) turns raw camera sensor data into a viewable image. You build one as a single program, <code>isp</code>. Every exercise adds to the same code.</p>
+<p><strong>Start: <a href="part1.html">Part 1, exercise 1.1</a>.</strong> Do one exercise, run its check, stop whenever you like.</p>
+<h2>How it works</h2>
+<ol><li>Read the short task.</li><li>Write the code.</li><li>Run <code>node isp/check.mjs 1.1</code> (with your exercise number). It also rechecks earlier exercises.</li><li>Commit.</li></ol>
+<p>Stuck for 15 minutes? Use the links at the end of the part. They are for when you need them, not required reading.</p>
+<h2>Map</h2>
+<p>Only Part 1 exists so far. The later parts are a plan and may change.</p>
+<div class="table"><table><thead><tr><th>Part</th><th>You add to the simulator</th><th>Tools and C++ you pick up</th></tr></thead><tbody><tr><td><strong>1. See a raw image</strong> (ready)</td><td>Load a raw file, read pixels, export a picture</td><td>Compile and link by hand, <code>vector</code>, file I/O, errors, a class, headers</td></tr><tr><td>2. Stop compiling by hand</td><td>Black level on the CPU</td><td>CMake, library + app + tests, CTest, debugger, sanitizers</td></tr><tr><td>3. First GPU block</td><td>Black level in CUDA, matched against your CPU version</td><td><code>nvcc</code>, kernels, device memory, RAII for GPU buffers</td></tr><tr><td>4. Correct the sensor</td><td>White balance and lens shading, CPU then GPU</td><td>Pipeline design, <code>std::span</code>, clang-format, warnings as errors</td></tr><tr><td>5. Get color</td><td>Demosaic, CPU then GPU</td><td>Neighborhood access, borders, CMake presets, CI</td></tr><tr><td>6. Make it look right</td><td>Color matrix, tone curve, sRGB, CPU then GPU</td><td>Composing stages, value types, static analysis</td></tr><tr><td>7. Make it fast</td><td>Denoise and sharpen; keep frames on the GPU</td><td>Benchmarks, profiling, Nsight</td></tr><tr><td>8. Make it an app</td><td>Qt viewer and a real RAW format</td><td>External dependencies, packaging, threads</td></tr></tbody></table></div>
+<p>From Part 3 on, each block follows the same loop: write it on the CPU, test it, port it to CUDA, compare the two. Your CPU version is the reference, so bugs in it matter; its tests come first.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
