@@ -7,9 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: node --test
-      # Syntax only: from Part 2 on, linking needs nvcc.
-      - run: g++ -std=c++20 -Wall -Wextra -fsyntax-only isp/src/*.cpp
+      - run: bash isp/check.sh 0.1
+      # No GPU here, so the CUDA exercises are not built or tested.
+      - run: cmake -S isp -B isp/build
+      - run: cmake --build isp/build -j2
+      - run: ctest --test-dir isp/build --output-on-failure

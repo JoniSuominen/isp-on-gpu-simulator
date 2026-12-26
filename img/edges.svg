@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 130" width="640" height="130" role="img"><title>Values around the limits 0 and 1023</title>
+<style>
+svg{--ink:#14161a;--line:#9aa6a8;--fill:#eef4f4;--on:#f2b632;--off:#d9dddd;background:#fff}
+@media(prefers-color-scheme:dark){svg{--ink:#e8eeee;--line:#5d7175;--fill:#1b2b2f;--off:#39464a;background:#0d1416}}
+text{font:16px system-ui,sans-serif;fill:var(--ink);text-anchor:middle}.l{text-anchor:start}.k{fill:#14161a;font-weight:700}
+rect{fill:var(--fill);stroke:var(--line)}.on{fill:var(--on)}.off{fill:var(--off)}.none{fill:none;stroke:var(--ink);stroke-width:2.5}
+path{fill:none;stroke:var(--ink);stroke-width:2}.tip{fill:var(--ink);stroke:none}
+</style>
+<rect x="16" y="44" width="67.5" height="44"/><text x="49.75" y="72">-2</text><rect x="83.5" y="44" width="67.5" height="44" class="on"/><text x="117.25" y="72" class="k">-1</text><rect x="151" y="44" width="67.5" height="44" class="on"/><text x="184.75" y="72" class="k">0</text><rect x="218.5" y="44" width="67.5" height="44"/><text x="252.25" y="72">1</text><rect x="286" y="44" width="67.5" height="44"/><text x="319.75" y="72">…</text><rect x="353.5" y="44" width="67.5" height="44"/><text x="387.25" y="72">1022</text><rect x="421" y="44" width="67.5" height="44" class="on"/><text x="454.75" y="72" class="k">1023</text><rect x="488.5" y="44" width="67.5" height="44" class="on"/><text x="522.25" y="72" class="k">1024</text><rect x="556" y="44" width="67.5" height="44"/><text x="589.75" y="72">1025</text><text x="84" y="30">becomes 0</text><text x="556" y="30">becomes 1023</text><text x="320" y="116">unchanged from 0 to 1023</text>
+</svg>

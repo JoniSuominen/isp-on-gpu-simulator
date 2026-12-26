@@ -11,72 +11,37 @@
 <header><a href="index.html">Course map</a> · <a href="part0.html">Part 0</a> · <a href="part2.html">Part 2</a> · <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator">Code on GitHub</a></header>
 <main>
 <h1 id="part-1-see-a-raw-image">Part 1: See a raw image</h1>
-<p>By the end, your program loads sensor data and exports a picture. You compile everything by hand, so you know what CMake does for you in Part 3.</p>
-<p>You will be able to load binary data, handle errors and split code into files.</p>
+<p>By the end, your program loads sensor data and saves it as a picture. You write small functions, and C++ tests tell you when each one is right.</p>
+<p>You will be able to build with CMake, read test failures, load binary data and write a test of your own.</p>
 <h2 id="setup">Setup</h2>
 <p>Same tools as <a href="part0.html">Part 0</a>. If you skipped it, do its setup and exercise 0.1 first. Run every command from the repository's top folder.</p>
-<p>Prefer Microsoft's compiler? See <a href="#native-windows">native Windows</a> at the end.</p>
-<details id="ex-1-1" open><summary>1.1 Compile something</summary>
-<p>Open <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/src/main.cpp"><code>isp/src/main.cpp</code></a>. Make it print exactly <code>isp 0.1</code>.</p>
-<p>Create the output folder, if you don't have it yet:</p>
-<div class="code"><pre tabindex="0"><code>mkdir -p isp/build</code></pre></div>
-<p>Compile (on Mac, <code>g++</code> is Apple Clang):</p>
-<div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g isp/src/main.cpp -o isp/build/isp</code></pre></div>
-<p>Check:</p>
-<div class="code"><pre tabindex="0"><code>node isp/check.mjs 1.1</code></pre></div>
-<p><strong>Try this:</strong> delete a semicolon, compile, and read only the <em>first</em> error. Later errors are often fallout from it.</p>
-</details>
-<details id="ex-1-2" open><summary>1.2 Load a raw file</summary>
-<p>The checker created <code>isp/data/scene.raw</code>. It has no header, only pixels: unsigned 16-bit, little-endian, row by row. The file can't tell you its size, so you pass it in.</p>
-<figure><img src="img/bytes.svg" alt="Pairs of bytes in the file, each pair joined into one pixel value."><figcaption>Four neighboring pixels from your file. The low byte comes first.</figcaption></figure>
-<p>Example, a different program that reads three <code>float</code> values from a file named on the command line:</p>
-<div class="code"><pre tabindex="0"><code>#include &lt;fstream&gt;
-#include &lt;iostream&gt;
-#include &lt;vector&gt;
+<details id="ex-1-1" open><summary>1.1 Let CMake do the typing</summary>
+<p>In Part 0 you compiled and linked by hand. With ten files that gets old. <strong>CMake</strong> reads <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/CMakeLists.txt"><code>isp/CMakeLists.txt</code></a> and runs the same steps for you.</p>
+<div class="code"><pre tabindex="0"><code>cmake -S isp -B isp/build
+cmake --build isp/build
+./isp/build/isp</code></pre></div>
+<p>The first command sets up the folder <code>isp/build</code> and downloads <strong>GoogleTest</strong>, the test library. You run it once. The second builds what changed. Your program prints <code>TODO</code>.</p>
+<p>Now write your first function in two new files:</p>
+<ul><li><code>isp/src/version.hpp</code> declares <code>std::string version();</code> inside <code>namespace isp</code>.</li><li><code>isp/src/version.cpp</code> defines it. It returns <code>&quot;0.1&quot;</code>.</li></ul>
+<p>Then add <code>src/version.cpp</code> to the list in <code>isp/CMakeLists.txt</code>, where the comment says so. Make <code>main.cpp</code> print <code>isp 0.1</code> by calling your function.</p>
+<p>This is the supplied test, <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_1_version.cpp"><code>ex1_1_version.cpp</code></a>:</p>
+<div class="code"><pre tabindex="0"><code>#include &quot;version.hpp&quot;
 
-int main(int argc, char** argv) {
-  if (argc != 2) {
-    std::cerr &lt;&lt; &quot;usage: floats &lt;file&gt;\n&quot;;
-    return 1;
-  }
-  std::ifstream file(argv[1], std::ios::binary);
-  std::vector&lt;float&gt; values(3);
-  if (!file.read(reinterpret_cast&lt;char*&gt;(values.data()), 3 * sizeof(float))) {
-    std::cerr &lt;&lt; &quot;could not read 3 floats\n&quot;;
-    return 1;
-  }
-  std::cout &lt;&lt; values[0] &lt;&lt; '\n';
+#include &lt;gtest/gtest.h&gt;
+
+TEST(Version, IsZeroPointOne) {
+  EXPECT_EQ(isp::version(), &quot;0.1&quot;);
 }</code></pre></div>
-<p><code>read</code> counts bytes, not values. Now add this command to <code>isp</code>:</p>
-<div class="code"><pre tabindex="0"><code>isp info isp/data/scene.raw 256 192</code></pre></div>
-<p>It prints three lines, with the real values in place of <code>N</code>:</p>
-<div class="code"><pre tabindex="0"><code>samples: N
-min: N
-max: N</code></pre></div>
-<ul><li>Read the pixels into a <code>std::vector&lt;std::uint16_t&gt;</code>.</li><li>Open the file in binary mode. Windows text mode corrupts pixel data.</li><li>If the file is missing, or isn't exactly <code>width * height * 2</code> bytes, print a message to <code>std::cerr</code> and exit with code 1.</li><li>Running <code>isp</code> with no arguments still prints <code>isp 0.1</code>.</li></ul>
-<p>Check: <code>node isp/check.mjs 1.2</code></p>
-<p><strong>Think:</strong> the data is 10-bit, so its range is 0 to 1023. Why isn't the minimum 0? You fix that in Part 2.</p>
+<p><code>EXPECT_EQ</code> compares two values and prints both if they differ. Build, then run the test:</p>
+<div class="code"><pre tabindex="0"><code>cmake --build isp/build
+ctest --test-dir isp/build --output-on-failure</code></pre></div>
+<p>Each exercise's test joins the build once its header exists. Your program and the tests use the same compiled code:</p>
+<figure><img src="img/library.svg" alt="main.cpp and a test file each link with the library isp_core, which holds your other .cpp files."><figcaption>Everything except <code>main.cpp</code> goes in a library called <code>isp_core</code>.</figcaption></figure>
+<p><strong>Try this:</strong> remove <code>src/version.cpp</code> from the list and build. You met that error in exercise 0.3. Expect it whenever you forget to add a file.</p>
 </details>
-<details id="ex-1-3" open><summary>1.3 Read one pixel</summary>
+<details id="ex-1-2" open><summary>1.2 An image class</summary>
 <p>Memory is one long line; an image has rows.</p>
 <figure><img src="img/index.svg" alt="A 5 by 3 image with pixel x=3, y=2 marked, and the same pixel at position 13 in a line of 15."><figcaption>To reach row 2, skip two full rows of 5. Then move 3 along.</figcaption></figure>
-<p>Add:</p>
-<div class="code"><pre tabindex="0"><code>isp pixel isp/data/scene.raw 256 192 10 20</code></pre></div>
-<p>It prints only the value at x=10, y=20. A position outside the image prints an error and exits with code 1.</p>
-<p>Check: <code>node isp/check.mjs 1.3</code></p>
-<p>This index calculation is the one you will write in every GPU kernel.</p>
-</details>
-<details id="ex-1-4" open><summary>1.4 Look at it</summary>
-<p>Add:</p>
-<div class="code"><pre tabindex="0"><code>isp view isp/data/scene.raw 256 192 isp/build/view.pgm</code></pre></div>
-<p>PGM is a very simple image format: a text header, then one byte per pixel. For this image the header is <code>P5\n256 192\n255\n</code>, where <code>\n</code> is a newline.</p>
-<ul><li>Convert each value to 8 bits with integer math: <code>value * 255 / 1023</code>.</li><li>Values above 1023 become 255.</li></ul>
-<p>Check: <code>node isp/check.mjs 1.4</code></p>
-<p>On success, the checker also saves <code>isp/build/view.png</code>. Open it in VS Code and zoom in. The checkerboard is the Bayer pattern: each pixel sits behind a red, green or blue filter. Turning that into color is Part 4.</p>
-<figure><img src="img/bayer.png" alt="A zoomed piece of the raw image beside the same pixels tinted by filter color."><figcaption>16 × 12 pixels from your image. Left: what you export, brightened. Right: the filter over each pixel.</figcaption></figure>
-</details>
-<details id="ex-1-5" open><summary>1.5 Make it a class</summary>
-<p>Width, height and pixels now travel together through your code. Bundle them.</p>
 <p>Example, a different class split over two files:</p>
 <div class="code"><pre tabindex="0"><code>// range.hpp: what it offers
 #pragma once
@@ -100,28 +65,57 @@ Range::Range(int low, int high) : low_(low), high_(high) {
 }
 
 int Range::length() const { return high_ - low_; }</code></pre></div>
-<p>Now create <code>isp/src/raw_image.hpp</code> (declarations) and <code>isp/src/raw_image.cpp</code> (definitions), with a class <code>isp::RawImage</code>:</p>
-<ul><li>The constructor takes width, height and a vector of pixels. It throws <code>std::invalid_argument</code> if they don't fit together.</li><li><code>width()</code> and <code>height()</code>.</li><li><code>at(x, y)</code> returns a pixel, or throws <code>std::out_of_range</code>.</li></ul>
-<p>The supplied <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/raw_image_test.cpp">test</a> shows how it is used. Then make <code>main.cpp</code> use your class too.</p>
-<p>You now build two programs from shared code:</p>
-<figure><img src="img/link.svg" alt="main.cpp and raw_image.cpp link into isp. raw_image_test.cpp and the same raw_image.cpp link into raw_image_test."><figcaption>Each <code>.cpp</code> compiles on its own. The linker joins them.</figcaption></figure>
-<div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g isp/src/main.cpp isp/src/raw_image.cpp -o isp/build/isp
-g++ -std=c++20 -Wall -Wextra -g isp/tests/raw_image_test.cpp isp/src/raw_image.cpp -o isp/build/raw_image_test</code></pre></div>
-<p>Check: <code>node isp/check.mjs 1.5</code></p>
-<p><strong>Try this:</strong> leave <code>raw_image.cpp</code> out of the first command. You met this in exercise 0.3: a U with no matching T.</p>
+<p>Create <code>isp/src/raw_image.hpp</code> and <code>isp/src/raw_image.cpp</code> with a class <code>isp::RawImage</code>:</p>
+<ul><li>The constructor takes width, height and a <code>std::vector&lt;std::uint16_t&gt;</code>. It throws <code>std::invalid_argument</code> if they don't fit together.</li><li><code>width()</code> and <code>height()</code>.</li><li><code>at(x, y)</code> returns a pixel, or throws <code>std::out_of_range</code>.</li><li><code>pixels()</code> returns the whole vector as a <code>const</code> reference, so nothing is copied.</li></ul>
+<p>Read the <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_2_raw_image.cpp">test</a> first. It shows exactly how your class will be used. Add the new <code>.cpp</code> to the CMake list, build, and run only this exercise:</p>
+<div class="code"><pre tabindex="0"><code>cmake --build isp/build
+ctest --test-dir isp/build -R 1.2 --output-on-failure</code></pre></div>
+<p>This index calculation is the one you will write in every GPU kernel.</p>
+</details>
+<details id="ex-1-3" open><summary>1.3 Load a raw file</summary>
+<p>The build made <code>isp/build/scene.raw</code> for you. It has no header, only pixels: unsigned 16-bit, little-endian, row by row. The file can't tell you its size, so you pass it in.</p>
+<figure><img src="img/bytes.svg" alt="Pairs of bytes in the file, each pair joined into one pixel value."><figcaption>Four neighboring pixels from your file. The low byte comes first.</figcaption></figure>
+<p>Example, reading three <code>float</code> values:</p>
+<div class="code"><pre tabindex="0"><code>std::ifstream file(&quot;numbers.bin&quot;, std::ios::binary);
+std::vector&lt;float&gt; values(3);
+if (!file.read(reinterpret_cast&lt;char*&gt;(values.data()), 3 * sizeof(float))) {
+  throw std::runtime_error(&quot;could not read 3 floats&quot;);
+}</code></pre></div>
+<p><code>read</code> counts bytes, not values. Now write this function in <code>isp/src/raw_file.hpp</code> and <code>raw_file.cpp</code>:</p>
+<div class="code"><pre tabindex="0"><code>RawImage load_raw(const std::string&amp; path, int width, int height);</code></pre></div>
+<ul><li>Open the file in binary mode. Windows text mode corrupts pixel data.</li><li>Throw <code>std::runtime_error</code> if the file is missing, or isn't exactly <code>width * height * 2</code> bytes.</li></ul>
+<p>Test: <code>ctest --test-dir isp/build -R 1.3 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_3_raw_file.cpp">source</a>)</p>
+<p>From here on, every exercise works this way: new files, CMake list, build, test.</p>
+</details>
+<details id="ex-1-4" open><summary>1.4 Look at it</summary>
+<p>A PNG for your screen has 8 bits per pixel. Your data has 10. Write this in <code>isp/src/view.hpp</code> and <code>view.cpp</code>:</p>
+<div class="code"><pre tabindex="0"><code>std::vector&lt;std::uint8_t&gt; to_8bit(const RawImage&amp; image);</code></pre></div>
+<ul><li>Use integer math: <code>value * 255 / 1023</code>.</li><li>Values above 1023 become 255.</li></ul>
+<p>Test: <code>ctest --test-dir isp/build -R 1.4 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_4_view.cpp">source</a>)</p>
+<p>Now put the pieces together. Give your program a command:</p>
+<div class="code"><pre tabindex="0"><code>./isp/build/isp view isp/build/scene.raw 256 192 isp/build/view.png</code></pre></div>
+<p>It calls <code>load_raw</code>, then <code>to_8bit</code>, then the supplied <code>write_gray_png</code> from <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/src/png.hpp"><code>png.hpp</code></a>. Catch exceptions in <code>main</code>, print the message to <code>std::cerr</code> and return 1.</p>
+<p>No test for this one. Open <code>isp/build/view.png</code> in VS Code and zoom in. The checkerboard is the Bayer pattern: each pixel sits behind a red, green or blue filter. Turning that into color is Part 4.</p>
+<figure><img src="img/bayer.png" alt="A zoomed piece of the raw image beside the same pixels tinted by filter color."><figcaption>16 × 12 pixels from your image. Left: what you export, brightened. Right: the filter over each pixel.</figcaption></figure>
+<p><strong>Think:</strong> the data is 10-bit, so its range is 0 to 1023. Why are the darkest pixels not 0? You fix that in Part 2.</p>
+</details>
+<details id="ex-1-5" open><summary>1.5 Write a test yourself</summary>
+<p>So far the tests were given. A test is only useful if it fails when the code is wrong, so now you write one and it gets tested.</p>
+<p><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/clip.hpp"><code>isp/lab/clip.hpp</code></a> declares <code>int clip(int value)</code>, which limits a value to 0 to 1023. Create <code>isp/tests/my_clip_test.cpp</code>:</p>
+<ul><li>Include <code>clip.hpp</code> and <code>gtest/gtest.h</code>.</li><li>Write one or more tests with <code>TEST</code> and <code>EXPECT_EQ</code>.</li></ul>
+<p>Your test then runs three times: on correct code, where it must pass, and on two broken versions, where it must fail.</p>
+<figure><img src="img/edges.svg" alt="A row of numbers around 0 and 1023. The values just outside and just inside each limit are marked."><figcaption>Bugs like to sit at the edges.</figcaption></figure>
+<p>Test: <code>ctest --test-dir isp/build -R 1.5 --output-on-failure</code></p>
+<p>If &quot;catches bug a&quot; fails, the bug got past your test. Think about which input you haven't tried before you open the broken code.</p>
 </details>
 <p>Done? Commit your work. Next: <a href="part2.html">Part 2, your first GPU code</a>.</p>
 <h2 id="if-you-get-stuck">If you get stuck</h2>
-<p>All worked tutorials unless noted. Links checked 2026-12-25.</p>
-<ul><li>1.1 and 1.5: <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-the-compiler-linker-and-libraries/">compiler, linker and libraries</a></li><li>1.2 and 1.4: <a href="https://www.learncpp.com/cpp-tutorial/basic-file-io/">basic file I/O</a></li><li>1.5: <a href="https://www.learncpp.com/cpp-tutorial/header-files/">header files</a> and <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-classes/">introduction to classes</a></li><li>Any time: <a href="https://github.com/isocpp/CppCoreGuidelines/blob/master/CppCoreGuidelines.md">C++ Core Guidelines</a> (reference; look up one rule at a time)</li></ul>
+<p>Links checked 2026-12-27.</p>
+<ul><li>1.1: <a href="https://cmake.org/cmake/help/latest/guide/tutorial/index.html">CMake tutorial</a> (exercises with solutions; you need only the start)</li><li>1.1 and 1.5: <a href="https://google.github.io/googletest/primer.html">GoogleTest primer</a> (reference guide)</li><li>1.2: <a href="https://www.learncpp.com/cpp-tutorial/header-files/">header files</a> and <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-classes/">introduction to classes</a> (worked tutorials)</li><li>1.3: <a href="https://www.learncpp.com/cpp-tutorial/basic-file-io/">basic file I/O</a> (worked tutorial)</li><li>Any time: <a href="https://github.com/isocpp/CppCoreGuidelines/blob/master/CppCoreGuidelines.md">C++ Core Guidelines</a> (reference; look up one rule at a time)</li></ul>
 <h2 id="native-windows">Native Windows</h2>
-<p>Optional: only if you don't use WSL. Install Visual Studio Build Tools 2022 with the &quot;Desktop development with C++&quot; workload and use <strong>Developer PowerShell for VS 2022</strong>.</p>
-<p>Exercises 1.1 to 1.4:</p>
-<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe</code></pre></div>
-<p>Exercise 1.5:</p>
-<div class="code"><pre tabindex="0"><code>cl /nologo /std:c++20 /EHsc /W4 /Zi isp\src\main.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\isp.exe
-cl /nologo /std:c++20 /EHsc /W4 /Zi isp\tests\raw_image_test.cpp isp\src\raw_image.cpp /Fo:isp\build\ /Fd:isp\build\ /Fe:isp\build\raw_image_test.exe</code></pre></div>
-<p><code>cl</code> needs more flags than <code>g++</code>: <code>/EHsc</code> turns on standard exceptions, and <code>/Fo</code>, <code>/Fd</code> and <code>/Fe</code> say where to put the object files, debug data and program.</p>
+<p>Optional: only if you don't use WSL. Install Visual Studio Build Tools 2022 with the &quot;Desktop development with C++&quot; workload and use <strong>Developer PowerShell for VS 2022</strong>. Set up the build folder with Ninja, and the other commands in this part stay the same:</p>
+<div class="code"><pre tabindex="0"><code>cmake -S isp -B isp/build -G Ninja</code></pre></div>
+<p>Part 0's checks and Part 2 need WSL or Linux.</p>
 </main>
 <script src="app.js"></script>
 </body>

@@ -12,13 +12,16 @@
 <main>
 <h1 id="part-2-first-pixels-on-the-gpu">Part 2: First pixels on the GPU</h1>
 <p>By the end, your simulator removes the black level and balances the colors on the GPU. You write every kernel yourself.</p>
-<figure><img src="img/before-after.png" alt="Two versions of the same twelve patches. The left one is green and hazy, the right one has neutral grays."><figcaption>Your scene before and after this part. The checker merges each 2×2 group of pixels to preview color. You write a proper demosaic in Part 4.</figcaption></figure>
+<figure><img src="img/before-after.png" alt="Two versions of the same twelve patches. The left one is green and hazy, the right one has neutral grays."><figcaption>Your scene before and after this part. The preview merges each 2×2 group of pixels to preview color. You write a proper demosaic in Part 4.</figcaption></figure>
 <h2 id="setup">Setup</h2>
 <p>You need an NVIDIA GPU and the CUDA Toolkit, in the same Linux or WSL terminal as Part 1. Check whether you already have it:</p>
 <div class="code"><pre tabindex="0"><code>/usr/local/cuda/bin/nvcc --version</code></pre></div>
 <p>If that prints a version, put <code>nvcc</code> on your path and open a new terminal:</p>
 <div class="code"><pre tabindex="0"><code>echo 'export PATH=/usr/local/cuda/bin:$PATH' &gt;&gt; ~/.bashrc</code></pre></div>
 <p>If not, follow NVIDIA's guide for <a href="https://docs.nvidia.com/cuda/wsl-user-guide/index.html">WSL</a> or <a href="https://docs.nvidia.com/cuda/cuda-installation-guide-linux/">Linux</a>. On WSL, install the toolkit only. The graphics driver belongs on the Windows side.</p>
+<p>Then switch on the CUDA part of the build:</p>
+<div class="code"><pre tabindex="0"><code>cmake -S isp -B isp/build -DISP_CUDA=ON</code></pre></div>
+<p>CMake now runs <code>nvcc</code> for every <code>.cu</code> file you list in <code>isp/CMakeLists.txt</code>.</p>
 <details id="ex-2-1" open><summary>2.1 Give each thread a number</summary>
 <p>This one stands alone. You can do it before finishing Part 1.</p>
 <p>A <strong>kernel</strong> is a function that many GPU threads run at once. Here is a complete program where four threads each write a 7:</p>
@@ -42,50 +45,52 @@ int main() {
 }</code></pre></div>
 <p>Threads come in <strong>blocks</strong>. <code>threadIdx.x</code> starts again at 0 in every block, so on its own it is not a unique number.</p>
 <figure><img src="img/threads.svg" alt="Two blocks of eight threads. Inside each block threadIdx runs from 0 to 7. The slots below run from 0 to 15."><figcaption>Thread 3 of block 1 owns slot 11.</figcaption></figure>
-<p>Create <code>isp/cuda/ids.cu</code>. Launch <strong>2 blocks of 8 threads</strong>. Each thread writes its own slot number, and the program prints:</p>
-<div class="code"><pre tabindex="0"><code>0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15</code></pre></div>
-<p>You need <code>blockIdx.x</code> (which block) and <code>blockDim.x</code> (threads per block).</p>
-<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/cuda/ids.cu -o isp/build/ids</code></pre></div>
-<p>Check: <code>node isp/check.mjs 2.1</code></p>
-<p><strong>Try this:</strong> use only <code>threadIdx.x</code>. Predict what slots 8 to 15 will print, then run it. Nobody wrote them, so you see whatever was in that memory.</p>
-<p><strong>Look inside:</strong> <code>nvcc</code> is a toolchain too. It sends normal C++ to <code>g++</code> and compiles kernels itself. Run <code>nvcc -ptx isp/cuda/ids.cu -o isp/build/ids.ptx</code> and open the result: that is assembly for the GPU. Search for <code>tid.x</code>.</p>
+<p>Now write a function that launches <code>blocks</code> blocks of <code>threads_per_block</code> threads. Each thread writes its own slot number, so 2 blocks of 8 give 0, 1, 2 and so on up to 15.</p>
+<div class="code"><pre tabindex="0"><code>// isp/src/thread_ids.hpp
+#pragma once
+#include &lt;vector&gt;
+
+namespace isp {
+std::vector&lt;int&gt; thread_ids(int blocks, int threads_per_block);
+}</code></pre></div>
+<p>Put the kernel and the function in <code>isp/src/thread_ids.cu</code>, and add that file to the CUDA list in <code>isp/CMakeLists.txt</code>. You need <code>blockIdx.x</code> (which block) and <code>blockDim.x</code> (threads per block).</p>
+<div class="code"><pre tabindex="0"><code>cmake --build isp/build
+ctest --test-dir isp/build -R 2.1 --output-on-failure</code></pre></div>
+<p>The header has no CUDA in it. Normal C++ files, like the <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_1_thread_ids.cpp">test</a>, can call your GPU code without knowing.</p>
+<p><strong>Try this:</strong> use only <code>threadIdx.x</code>. Predict what slots 8 to 15 will hold, then run the test. Nobody wrote them, so you see whatever was in that memory.</p>
+<p><strong>Look inside:</strong> <code>nvcc</code> is a toolchain too. It sends normal C++ to <code>g++</code> and compiles kernels itself. Run <code>nvcc -std=c++20 -ptx isp/src/thread_ids.cu -o isp/build/ids.ptx</code> and open the result: that is assembly for the GPU. Search for <code>tid.x</code>.</p>
 </details>
 <details id="ex-2-2" open><summary>2.2 Black level on the CPU</summary>
 <p>A sensor does not output 0 in the dark. This one outputs about 64. Subtract it, starting on the CPU so you have a correct answer to compare the GPU against.</p>
-<div class="code"><pre tabindex="0"><code>isp black isp/data/scene.raw 256 192 64 isp/build/black.raw</code></pre></div>
-<ul><li>Output has the same format as the input: 16-bit, little-endian, no header.</li><li>A pixel below the black level becomes 0.</li></ul>
+<div class="code"><pre tabindex="0"><code>// isp/src/black_level.hpp, inside namespace isp
+RawImage black_level(const RawImage&amp; image, int level);</code></pre></div>
+<ul><li>Return a new image of the same size.</li><li>A pixel below the black level becomes 0.</li></ul>
 <figure><img src="img/wrap-bug.png" alt="Left: dark gaps between patches. Right: the same image with white specks scattered over the dark gaps."><figcaption>A level of 80, too high for this scene. Left: correct. Right: white specks where <code>70 - 80</code> was stored as 65526, because <code>uint16_t</code> has no negative numbers.</figcaption></figure>
-<p>Check: <code>node isp/check.mjs 2.2</code></p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.2 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_2_black_level.cpp">source</a>)</p>
 </details>
 <details id="ex-2-3" open><summary>2.3 Black level on the GPU</summary>
 <p>Same job, now with one thread per pixel:</p>
-<div class="code"><pre tabindex="0"><code>isp black-gpu isp/data/scene.raw 256 192 64 isp/build/black-gpu.raw</code></pre></div>
+<div class="code"><pre tabindex="0"><code>// isp/src/black_level_gpu.hpp, inside namespace isp
+RawImage black_level_gpu(const RawImage&amp; image, int level);</code></pre></div>
 <p>The GPU has its own memory, so the work takes four steps:</p>
 <figure><img src="img/copy.svg" alt="Pixels are copied from CPU memory to GPU memory, the kernel runs there, and the result is copied back."><figcaption>Allocate, copy in, run, copy out. Then free the memory.</figcaption></figure>
-<p>Keep CUDA out of <code>main.cpp</code>. It only needs to see a normal function:</p>
-<div class="code"><pre tabindex="0"><code>// isp/src/black_level_gpu.hpp
-#pragma once
-#include &lt;cstdint&gt;
-#include &lt;vector&gt;
-
-std::vector&lt;std::uint16_t&gt; black_level_gpu(const std::vector&lt;std::uint16_t&gt;&amp; pixels, int level);</code></pre></div>
 <p>Write the kernel and this function in <code>isp/src/black_level_gpu.cu</code>. Two things to get right:</p>
 <ul><li><strong>Round the block count up.</strong> With 256 threads per block, 15 pixels still need 1 block, and 257 need 2.</li><li><strong>Then stop the extra threads.</strong> Pass the pixel count to the kernel and return early if a thread's number is past the end.</li></ul>
-<p><code>nvcc</code> compiles both kinds of file:</p>
-<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/src/*.cpp isp/src/*.cu -o isp/build/isp</code></pre></div>
 <p>CUDA calls fail silently unless you look. Wrap each one:</p>
-<div class="code"><pre tabindex="0"><code>void check(cudaError_t status) {
+<div class="code"><pre tabindex="0"><code>// isp/src/cuda_check.hpp needs &lt;cuda_runtime.h&gt; and &lt;stdexcept&gt;
+inline void check(cudaError_t status) {
   if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }</code></pre></div>
-<p>A launch returns nothing, so call <code>check(cudaGetLastError())</code> right after it.</p>
-<p>Check: <code>node isp/check.mjs 2.3</code></p>
-<p>It compares your pixels with the right answer. It can't see where you computed them.</p>
-<p><strong>Try this:</strong> pass <code>pixels.data()</code> straight to the kernel instead of the GPU copy. That is a CPU address. Read the error you get, because you will meet it again.</p>
+<p><code>inline</code> lets several files include it without a &quot;multiple definition&quot; error from the linker. A launch returns nothing, so call <code>check(cudaGetLastError())</code> right after it.</p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.3 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_3_black_level_gpu.cpp">source</a>)</p>
+<p>It runs your CPU and GPU versions on the same images and compares every pixel. This is how you test GPU code at work too.</p>
+<p><strong>Try this:</strong> pass <code>image.pixels().data()</code> straight to the kernel instead of the GPU copy. That is a CPU address. Read the error you get, because you will meet it again.</p>
 </details>
 <details id="ex-2-4" open><summary>2.4 White balance in 2D</summary>
 <p>The sensor is more sensitive to green than to red or blue, so gray looks green. Multiply each color by its own gain:</p>
-<div class="code"><pre tabindex="0"><code>isp wb-gpu isp/build/black-gpu.raw 256 192 1.8125 1 1.4375 isp/build/wb.raw</code></pre></div>
-<p>The three numbers are the gains for red, green and blue. Which one a pixel needs depends on where it sits:</p>
+<div class="code"><pre tabindex="0"><code>// isp/src/white_balance_gpu.hpp, inside namespace isp
+RawImage white_balance_gpu(const RawImage&amp; image, float red, float green, float blue);</code></pre></div>
+<p>Which gain a pixel needs depends on where it sits:</p>
 <figure><img src="img/bayer.png" alt="A zoomed piece of the raw image beside the same pixels tinted by filter color: red and green alternate on even rows, green and blue on odd rows."><figcaption>Your data, 16 × 12 pixels, brightened. Even row, even column is red. Odd row, odd column is blue. The rest are green.</figcaption></figure>
 <p>So each thread now needs an x and a y. Launch 8 × 8 blocks with <code>dim3</code>:</p>
 <div class="code"><pre tabindex="0"><code>const dim3 block(8, 8);
@@ -93,9 +98,12 @@ const dim3 grid(blocks_across, blocks_down);
 my_kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(/* ... */);</code></pre></div>
 <p><code>threadIdx</code>, <code>blockIdx</code> and <code>blockDim</code> have a <code>.y</code> that works just like <code>.x</code>.</p>
 <figure><img src="img/blocks-2d.svg" alt="A 10 by 6 image covered by two 8 by 8 blocks. Most of the second block lies outside the image."><figcaption>A 10 × 6 image needs two blocks. The gray threads have no pixel and must return.</figcaption></figure>
-<ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to 1023.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>, with its own small header.</li></ul>
-<p>Check: <code>node isp/check.mjs 2.4</code></p>
-<p>On success, open <code>isp/build/before.png</code> and <code>isp/build/after.png</code>. That is your GPU code at work.</p>
+<ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to 1023.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>.</li></ul>
+<p>Test: <code>ctest --test-dir isp/build -R 2.4 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_4_white_balance_gpu.cpp">source</a>)</p>
+<p>Now see it. Add a command to <code>main.cpp</code> that loads the scene, subtracts a black level of 64, applies the gains 1.8125, 1 and 1.4375, and saves it with the supplied <code>write_color_preview_png</code>:</p>
+<div class="code"><pre tabindex="0"><code>./isp/build/isp develop isp/build/scene.raw 256 192 isp/build/after.png</code></pre></div>
+<p>Call <code>write_color_preview_png</code> on the untouched scene as well and compare the two. That is your GPU code at work.</p>
+<p>Wrap the GPU lines in <code>main.cpp</code> in <code>#ifdef ISP_CUDA</code> and <code>#endif</code>. CMake defines that name when CUDA is on, so the program still builds on a computer without a GPU.</p>
 </details>
 <details id="ex-2-5" open><summary>2.5 Free GPU memory automatically</summary>
 <p>If <code>check</code> throws between <code>cudaMalloc</code> and <code>cudaFree</code>, the memory leaks. A <code>std::vector</code> cleans up after itself; make a GPU version that does too.</p>
@@ -117,10 +125,10 @@ private:
 };</code></pre></div>
 <p>Write <code>isp/src/gpu_buffer.hpp</code> with a class template <code>GpuBuffer&lt;T&gt;</code>:</p>
 <ul><li><code>GpuBuffer&lt;float&gt; buffer(count)</code> allocates room for <code>count</code> values, and throws <code>std::runtime_error</code> if it can't.</li><li><code>data()</code> returns the GPU pointer. <code>size()</code> returns the count.</li><li>It can't be copied, and it frees its memory when it goes out of scope.</li></ul>
-<p>The supplied <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/gpu_buffer_test.cu">test</a> creates 16 buffers of 64 MB, one after another, then asks the GPU how much memory is free. If you forgot to free them, 1 GB is missing.</p>
-<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/tests/gpu_buffer_test.cu -o isp/build/gpu_buffer_test</code></pre></div>
-<p>Check: <code>node isp/check.mjs 2.5</code></p>
-<p>Then use <code>GpuBuffer</code> in both of your <code>.cu</code> files, rebuild <code>isp</code>, and run the check again. There should be no <code>cudaFree</code> left in them.</p>
+<p>The <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_5_gpu_buffer.cu">test</a> creates 16 buffers of 64 MB, one after another, then asks the GPU how much memory is free. If you forgot to free them, 1 GB is missing.</p>
+<p>A template lives entirely in its header, so there is no file to add to the CMake list this time.</p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.5 --output-on-failure</code></p>
+<p>Then use <code>GpuBuffer</code> in all three of your <code>.cu</code> files and run every test again, without <code>-R</code>. There should be no <code>cudaFree</code> left in them.</p>
 </details>
 <p>Done? Commit. You have written three kernels, and two of them are real camera processing.</p>
 <h2 id="if-you-get-stuck">If you get stuck</h2>
