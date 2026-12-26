@@ -34,8 +34,8 @@ TEST(Version, IsZeroPointOne) {
 }</code></pre></div>
 <p><code>EXPECT_EQ</code> compares two values and prints both if they differ. Build, then run the test:</p>
 <div class="code"><pre tabindex="0"><code>cmake --build isp/build
-ctest --test-dir isp/build --output-on-failure</code></pre></div>
-<p>Each exercise's test joins the build once its header exists. Your program and the tests use the same compiled code:</p>
+ctest --test-dir isp/build --output-on-failure --no-tests=error</code></pre></div>
+<p>Each exercise's test joins the build once its header exists. <code>--no-tests=error</code> makes <code>ctest</code> fail if it finds no test. Without it, a missing header looks like a pass. Your program and the tests use the same compiled code:</p>
 <figure><img src="img/library.svg" alt="main.cpp and a test file each link with the library isp_core, which holds your other .cpp files."><figcaption>Everything except <code>main.cpp</code> goes in a library called <code>isp_core</code>.</figcaption></figure>
 <p><strong>Try this:</strong> remove <code>src/version.cpp</code> from the list and build. You met that error in exercise 0.3. Expect it whenever you forget to add a file.</p>
 </details>
@@ -69,7 +69,7 @@ int Range::length() const { return high_ - low_; }</code></pre></div>
 <ul><li>The constructor takes width, height and a <code>std::vector&lt;std::uint16_t&gt;</code>. It throws <code>std::invalid_argument</code> if they don't fit together.</li><li><code>width()</code> and <code>height()</code>.</li><li><code>at(x, y)</code> returns a pixel, or throws <code>std::out_of_range</code>.</li><li><code>pixels()</code> returns the whole vector as a <code>const</code> reference, so nothing is copied.</li></ul>
 <p>Read the <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_2_raw_image.cpp">test</a> first. It shows exactly how your class will be used. Add the new <code>.cpp</code> to the CMake list, build, and run only this exercise:</p>
 <div class="code"><pre tabindex="0"><code>cmake --build isp/build
-ctest --test-dir isp/build -R 1.2 --output-on-failure</code></pre></div>
+ctest --test-dir isp/build -R 1.2 --output-on-failure --no-tests=error</code></pre></div>
 <p>This index calculation is the one you will write in every GPU kernel.</p>
 </details>
 <details id="ex-1-3" open><summary>1.3 Load a raw file</summary>
@@ -84,14 +84,14 @@ if (!file.read(reinterpret_cast&lt;char*&gt;(values.data()), 3 * sizeof(float)))
 <p><code>read</code> counts bytes, not values. Now write this function in <code>isp/src/raw_file.hpp</code> and <code>raw_file.cpp</code>:</p>
 <div class="code"><pre tabindex="0"><code>RawImage load_raw(const std::string&amp; path, int width, int height);</code></pre></div>
 <ul><li>Open the file in binary mode. Windows text mode corrupts pixel data.</li><li>Throw <code>std::runtime_error</code> if the file is missing, or isn't exactly <code>width * height * 2</code> bytes.</li></ul>
-<p>Test: <code>ctest --test-dir isp/build -R 1.3 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_3_raw_file.cpp">source</a>)</p>
+<p>Test: <code>ctest --test-dir isp/build -R 1.3 --output-on-failure --no-tests=error</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_3_raw_file.cpp">source</a>)</p>
 <p>From here on, every exercise works this way: new files, CMake list, build, test.</p>
 </details>
 <details id="ex-1-4" open><summary>1.4 Look at it</summary>
 <p>A PNG for your screen has 8 bits per pixel. Your data has 10. Write this in <code>isp/src/view.hpp</code> and <code>view.cpp</code>:</p>
 <div class="code"><pre tabindex="0"><code>std::vector&lt;std::uint8_t&gt; to_8bit(const RawImage&amp; image);</code></pre></div>
 <ul><li>Use integer math: <code>value * 255 / 1023</code>.</li><li>Values above 1023 become 255.</li></ul>
-<p>Test: <code>ctest --test-dir isp/build -R 1.4 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_4_view.cpp">source</a>)</p>
+<p>Test: <code>ctest --test-dir isp/build -R 1.4 --output-on-failure --no-tests=error</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex1_4_view.cpp">source</a>)</p>
 <p>Now put the pieces together. Give your program a command:</p>
 <div class="code"><pre tabindex="0"><code>./isp/build/isp view isp/build/scene.raw 256 192 isp/build/view.png</code></pre></div>
 <p>It calls <code>load_raw</code>, then <code>to_8bit</code>, then the supplied <code>write_gray_png</code> from <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/src/png.hpp"><code>png.hpp</code></a>. Catch exceptions in <code>main</code>, print the message to <code>std::cerr</code> and return 1.</p>
@@ -105,7 +105,7 @@ if (!file.read(reinterpret_cast&lt;char*&gt;(values.data()), 3 * sizeof(float)))
 <ul><li>Include <code>clip.hpp</code> and <code>gtest/gtest.h</code>.</li><li>Write one or more tests with <code>TEST</code> and <code>EXPECT_EQ</code>.</li></ul>
 <p>Your test then runs three times: on correct code, where it must pass, and on two broken versions, where it must fail.</p>
 <figure><img src="img/edges.svg" alt="A row of numbers around 0 and 1023. The values just outside and just inside each limit are marked."><figcaption>Bugs like to sit at the edges.</figcaption></figure>
-<p>Test: <code>ctest --test-dir isp/build -R 1.5 --output-on-failure</code></p>
+<p>Test: <code>ctest --test-dir isp/build -R 1.5 --output-on-failure --no-tests=error</code></p>
 <p>If &quot;catches bug a&quot; fails, the bug got past your test. Think about which input you haven't tried before you open the broken code.</p>
 </details>
 <p>Done? Commit your work. Next: <a href="part2.html">Part 2, your first GPU code</a>.</p>

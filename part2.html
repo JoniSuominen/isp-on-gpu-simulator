@@ -12,7 +12,7 @@
 <main>
 <h1 id="part-2-first-pixels-on-the-gpu">Part 2: First pixels on the GPU</h1>
 <p>By the end, your simulator removes the black level and balances the colors on the GPU. You write every kernel yourself.</p>
-<figure><img src="img/before-after.png" alt="Two versions of the same twelve patches. The left one is green and hazy, the right one has neutral grays."><figcaption>Your scene before and after this part. The preview merges each 2×2 group of pixels to preview color. You write a proper demosaic in Part 4.</figcaption></figure>
+<figure><img src="img/before-after.png" alt="Two versions of the same twelve patches. The left one is green and hazy, the right one has neutral grays."><figcaption>Your scene before and after this part. The preview merges each 2×2 group of pixels to preview color. You write a proper demosaic in Part 4. The small white square is a lamp too bright for the sensor. You need it in exercise 2.4.</figcaption></figure>
 <h2 id="setup">Setup</h2>
 <p>You need an NVIDIA GPU and the CUDA Toolkit, in the same Linux or WSL terminal as Part 1. Check whether you already have it:</p>
 <div class="code"><pre tabindex="0"><code>/usr/local/cuda/bin/nvcc --version</code></pre></div>
@@ -55,7 +55,7 @@ std::vector&lt;int&gt; thread_ids(int blocks, int threads_per_block);
 }</code></pre></div>
 <p>Put the kernel and the function in <code>isp/src/thread_ids.cu</code>, and add that file to the CUDA list in <code>isp/CMakeLists.txt</code>. You need <code>blockIdx.x</code> (which block) and <code>blockDim.x</code> (threads per block).</p>
 <div class="code"><pre tabindex="0"><code>cmake --build isp/build
-ctest --test-dir isp/build -R 2.1 --output-on-failure</code></pre></div>
+ctest --test-dir isp/build -R 2.1 --output-on-failure --no-tests=error</code></pre></div>
 <p>The header has no CUDA in it. Normal C++ files, like the <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_1_thread_ids.cpp">test</a>, can call your GPU code without knowing.</p>
 <p><strong>Try this:</strong> use only <code>threadIdx.x</code>. Predict what slots 8 to 15 will hold, then run the test. Nobody wrote them, so you see whatever was in that memory.</p>
 <p><strong>Look inside:</strong> <code>nvcc</code> is a toolchain too. It sends normal C++ to <code>g++</code> and compiles kernels itself. Run <code>nvcc -std=c++20 -ptx isp/src/thread_ids.cu -o isp/build/ids.ptx</code> and open the result: that is assembly for the GPU. Search for <code>tid.x</code>.</p>
@@ -66,7 +66,7 @@ ctest --test-dir isp/build -R 2.1 --output-on-failure</code></pre></div>
 RawImage black_level(const RawImage&amp; image, int level);</code></pre></div>
 <ul><li>Return a new image of the same size.</li><li>A pixel below the black level becomes 0.</li></ul>
 <figure><img src="img/wrap-bug.png" alt="Left: dark gaps between patches. Right: the same image with white specks scattered over the dark gaps."><figcaption>A level of 80, too high for this scene. Left: correct. Right: white specks where <code>70 - 80</code> was stored as 65526, because <code>uint16_t</code> has no negative numbers.</figcaption></figure>
-<p>Test: <code>ctest --test-dir isp/build -R 2.2 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_2_black_level.cpp">source</a>)</p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.2 --output-on-failure --no-tests=error</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_2_black_level.cpp">source</a>)</p>
 </details>
 <details id="ex-2-3" open><summary>2.3 Black level on the GPU</summary>
 <p>Same job, now with one thread per pixel:</p>
@@ -82,7 +82,7 @@ inline void check(cudaError_t status) {
   if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }</code></pre></div>
 <p><code>inline</code> lets several files include it without a &quot;multiple definition&quot; error from the linker. A launch returns nothing, so call <code>check(cudaGetLastError())</code> right after it.</p>
-<p>Test: <code>ctest --test-dir isp/build -R 2.3 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_3_black_level_gpu.cpp">source</a>)</p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.3 --output-on-failure --no-tests=error</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_3_black_level_gpu.cpp">source</a>)</p>
 <p>It runs your CPU and GPU versions on the same images and compares every pixel. This is how you test GPU code at work too.</p>
 <p>The test called <code>stays inside its memory</code> runs it all again under <strong>compute-sanitizer</strong>, the GPU's version of the address sanitizer from exercise 0.5. Without the early return, extra threads read and write past the end, and the pixels can still come out right.</p>
 <p><strong>Try this:</strong> pass <code>image.pixels().data()</code> straight to the kernel instead of the GPU copy. That is a CPU address. Read the error you get, because you will meet it again.</p>
@@ -101,7 +101,7 @@ my_kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(/* ... */);</code></pre></div>
 <figure><img src="img/blocks-2d.svg" alt="A 10 by 6 image covered by two 8 by 8 blocks. Most of the second block lies outside the image."><figcaption>A 10 × 6 image needs two blocks. The gray threads have no pixel and must return.</figcaption></figure>
 <ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to <code>white</code>, the value of a full pixel. That was 1023, but you subtracted 64 from everything, so now it is 959.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>.</li></ul>
 <p>Why not keep 1023? The scene has a lamp too bright for the sensor, so all its colors stop at 959. The gains would lift red and blue to 1023 and leave green at 959, and the white lamp would turn pink.</p>
-<p>Test: <code>ctest --test-dir isp/build -R 2.4 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_4_white_balance_gpu.cpp">source</a>)</p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.4 --output-on-failure --no-tests=error</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_4_white_balance_gpu.cpp">source</a>)</p>
 <p>Now see it. Add a command to <code>main.cpp</code> that loads the scene, subtracts a black level of 64, applies the gains 1.8125, 1 and 1.4375 with <code>white</code> 959, and saves it with the supplied <code>write_color_preview_png</code>, also with <code>white</code> 959:</p>
 <div class="code"><pre tabindex="0"><code>./isp/build/isp develop isp/build/scene.raw 256 192 isp/build/after.png</code></pre></div>
 <p>Call <code>write_color_preview_png</code> on the untouched scene as well, with <code>white</code> 1023, and compare the two. That is your GPU code at work.</p>
@@ -129,7 +129,7 @@ private:
 <ul><li><code>GpuBuffer&lt;float&gt; buffer(count)</code> allocates room for <code>count</code> values, and throws <code>std::runtime_error</code> if it can't.</li><li><code>data()</code> returns the GPU pointer. <code>size()</code> returns the count.</li><li>It can't be copied, and it frees its memory when it goes out of scope.</li></ul>
 <p>The <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_5_gpu_buffer.cu">test</a> creates 16 buffers of 64 MB, one after another, then asks the GPU how much memory is free. If you forgot to free them, 1 GB is missing.</p>
 <p>A template lives entirely in its header, so there is no file to add to the CMake list this time.</p>
-<p>Test: <code>ctest --test-dir isp/build -R 2.5 --output-on-failure</code></p>
+<p>Test: <code>ctest --test-dir isp/build -R 2.5 --output-on-failure --no-tests=error</code></p>
 <p>Then use <code>GpuBuffer</code> in all three of your <code>.cu</code> files and run every test again, without <code>-R</code>. There should be no <code>cudaFree</code> left in them.</p>
 </details>
 <p>Done? Commit. You have written three kernels, and two of them are real camera processing.</p>
