@@ -84,12 +84,13 @@ inline void check(cudaError_t status) {
 <p><code>inline</code> lets several files include it without a &quot;multiple definition&quot; error from the linker. A launch returns nothing, so call <code>check(cudaGetLastError())</code> right after it.</p>
 <p>Test: <code>ctest --test-dir isp/build -R 2.3 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_3_black_level_gpu.cpp">source</a>)</p>
 <p>It runs your CPU and GPU versions on the same images and compares every pixel. This is how you test GPU code at work too.</p>
+<p>The test called <code>stays inside its memory</code> runs it all again under <strong>compute-sanitizer</strong>, the GPU's version of the address sanitizer from exercise 0.5. Without the early return, extra threads read and write past the end, and the pixels can still come out right.</p>
 <p><strong>Try this:</strong> pass <code>image.pixels().data()</code> straight to the kernel instead of the GPU copy. That is a CPU address. Read the error you get, because you will meet it again.</p>
 </details>
 <details id="ex-2-4" open><summary>2.4 White balance in 2D</summary>
 <p>The sensor is more sensitive to green than to red or blue, so gray looks green. Multiply each color by its own gain:</p>
 <div class="code"><pre tabindex="0"><code>// isp/src/white_balance_gpu.hpp, inside namespace isp
-RawImage white_balance_gpu(const RawImage&amp; image, float red, float green, float blue);</code></pre></div>
+RawImage white_balance_gpu(const RawImage&amp; image, float red, float green, float blue, int white);</code></pre></div>
 <p>Which gain a pixel needs depends on where it sits:</p>
 <figure><img src="img/bayer.png" alt="A zoomed piece of the raw image beside the same pixels tinted by filter color: red and green alternate on even rows, green and blue on odd rows."><figcaption>Your data, 16 × 12 pixels, brightened. Even row, even column is red. Odd row, odd column is blue. The rest are green.</figcaption></figure>
 <p>So each thread now needs an x and a y. Launch 8 × 8 blocks with <code>dim3</code>:</p>
@@ -98,11 +99,12 @@ const dim3 grid(blocks_across, blocks_down);
 my_kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(/* ... */);</code></pre></div>
 <p><code>threadIdx</code>, <code>blockIdx</code> and <code>blockDim</code> have a <code>.y</code> that works just like <code>.x</code>.</p>
 <figure><img src="img/blocks-2d.svg" alt="A 10 by 6 image covered by two 8 by 8 blocks. Most of the second block lies outside the image."><figcaption>A 10 × 6 image needs two blocks. The gray threads have no pixel and must return.</figcaption></figure>
-<ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to 1023.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>.</li></ul>
+<ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to <code>white</code>, the value of a full pixel. That was 1023, but you subtracted 64 from everything, so now it is 959.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>.</li></ul>
+<p>Why not keep 1023? The scene has a lamp too bright for the sensor, so all its colors stop at 959. The gains would lift red and blue to 1023 and leave green at 959, and the white lamp would turn pink.</p>
 <p>Test: <code>ctest --test-dir isp/build -R 2.4 --output-on-failure</code> (<a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/ex2_4_white_balance_gpu.cpp">source</a>)</p>
-<p>Now see it. Add a command to <code>main.cpp</code> that loads the scene, subtracts a black level of 64, applies the gains 1.8125, 1 and 1.4375, and saves it with the supplied <code>write_color_preview_png</code>:</p>
+<p>Now see it. Add a command to <code>main.cpp</code> that loads the scene, subtracts a black level of 64, applies the gains 1.8125, 1 and 1.4375 with <code>white</code> 959, and saves it with the supplied <code>write_color_preview_png</code>, also with <code>white</code> 959:</p>
 <div class="code"><pre tabindex="0"><code>./isp/build/isp develop isp/build/scene.raw 256 192 isp/build/after.png</code></pre></div>
-<p>Call <code>write_color_preview_png</code> on the untouched scene as well and compare the two. That is your GPU code at work.</p>
+<p>Call <code>write_color_preview_png</code> on the untouched scene as well, with <code>white</code> 1023, and compare the two. That is your GPU code at work.</p>
 <p>Wrap the GPU lines in <code>main.cpp</code> in <code>#ifdef ISP_CUDA</code> and <code>#endif</code>. CMake defines that name when CUDA is on, so the program still builds on a computer without a GPU.</p>
 </details>
 <details id="ex-2-5" open><summary>2.5 Free GPU memory automatically</summary>

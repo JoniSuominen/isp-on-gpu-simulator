@@ -78,12 +78,13 @@ void write_gray_png(const std::string& path, int width, int height, const std::v
   write_png(path, width, height, 1, pixels);
 }
 
-void write_color_preview_png(const std::string& path, int width, int height, const std::vector<std::uint16_t>& raw) {
+void write_color_preview_png(const std::string& path, int width, int height, const std::vector<std::uint16_t>& raw, int white) {
   if (width < 2 || height < 2 || raw.size() != static_cast<std::size_t>(width) * height) throw std::invalid_argument("raw size does not match its pixels");
+  if (white < 1) throw std::invalid_argument("white must be at least 1");
   Bytes rgb;
   for (int y = 0; y + 1 < height; y += 2) {
     for (int x = 0; x + 1 < width; x += 2) {
-      const auto at = [&](int dx, int dy) { return raw[static_cast<std::size_t>(y + dy) * width + x + dx] / 1023.0; };
+      const auto at = [&](int dx, int dy) { return raw[static_cast<std::size_t>(y + dy) * width + x + dx] / static_cast<double>(white); };
       for (double value : {at(0, 0), (at(1, 0) + at(0, 1)) / 2, at(1, 1)}) rgb.push_back(to_srgb(value));
     }
   }

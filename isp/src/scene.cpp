@@ -23,7 +23,8 @@ std::vector<std::uint16_t> make_scene() {
     for (int x = 0; x < scene_width; ++x) {
       const int color = y % 2 + x % 2;  // R=0, G=1, B=2
       const bool gap = x % 64 < 4 || y % 64 < 4;
-      const double light = gap ? 0.02 : patches[y / 64 * 4 + x / 64][color];
+      const bool lamp = x >= 216 && x < 232 && y >= 152 && y < 168;  // too bright: every color clips
+      const double light = lamp ? 4 : gap ? 0.02 : patches[y / 64 * 4 + x / 64][color];
       const double dx = x - half_w, dy = y - half_h;
       const double r2 = (dx * dx + dy * dy) / (half_w * half_w + half_h * half_h);
       const double signal = light * sensitivity[color] * (1 - 0.35 * r2) * (white - black);
