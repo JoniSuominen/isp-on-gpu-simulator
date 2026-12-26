@@ -35,3 +35,21 @@ export function makeScene() {
   }
   return samples;
 }
+
+export const srgb = value => {
+  const v = Math.min(1, Math.max(0, value));
+  return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+};
+
+// Color preview: one RGB pixel per 2x2 RGGB group. Not a demosaic.
+export function halfSizeColor(samples) {
+  const out = Buffer.alloc((WIDTH / 2) * (HEIGHT / 2) * 3);
+  let i = 0;
+  for (let y = 0; y < HEIGHT; y += 2) {
+    for (let x = 0; x < WIDTH; x += 2) {
+      const at = (dx, dy) => samples[(y + dy) * WIDTH + x + dx] / MAX;
+      for (const value of [at(0, 0), (at(1, 0) + at(0, 1)) / 2, at(1, 1)]) out[i++] = srgb(value);
+    }
+  }
+  return out;
+}

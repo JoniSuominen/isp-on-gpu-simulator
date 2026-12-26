@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 190" width="640" height="190" role="img"><title>The four steps of g++</title>
+<style>
+svg{--ink:#14161a;--line:#9aa6a8;--fill:#eef4f4;--on:#f2b632;--off:#d9dddd;background:#fff}
+@media(prefers-color-scheme:dark){svg{--ink:#e8eeee;--line:#5d7175;--fill:#1b2b2f;--off:#39464a;background:#0d1416}}
+text{font:16px system-ui,sans-serif;fill:var(--ink);text-anchor:middle}.l{text-anchor:start}.k{fill:#14161a;font-weight:700}
+rect{fill:var(--fill);stroke:var(--line)}.on{fill:var(--on)}.off{fill:var(--off)}.none{fill:none;stroke:var(--ink);stroke-width:2.5}
+path{fill:none;stroke:var(--ink);stroke-width:2}.tip{fill:var(--ink);stroke:none}
+</style>
+<rect x="8" y="72" width="96" height="44" class="on"/><text x="56" y="100" class="k">gain.cpp</text><rect x="140" y="72" width="96" height="44"/><text x="188" y="100">gain.ii</text><rect x="272" y="72" width="96" height="44"/><text x="320" y="100">gain.s</text><rect x="404" y="72" width="96" height="44"/><text x="452" y="100">gain.o</text><rect x="536" y="72" width="96" height="44" class="on"/><text x="584" y="100" class="k">program</text><path d="M105 94L130.0 94.0"/><path class="tip" d="M138 94L127.2 88.8L127.2 99.2Z"/><text x="122" y="52">preprocessor</text><text x="122" y="144">-E</text><path d="M237 94L262.0 94.0"/><path class="tip" d="M270 94L259.2 88.8L259.2 99.2Z"/><text x="254" y="52">compiler</text><text x="254" y="144">-S</text><path d="M369 94L394.0 94.0"/><path class="tip" d="M402 94L391.2 88.8L391.2 99.2Z"/><text x="386" y="52">assembler</text><text x="386" y="144">-c</text><path d="M501 94L526.0 94.0"/><path class="tip" d="M534 94L523.2 88.8L523.2 99.2Z"/><text x="518" y="52">linker</text><text x="518" y="144">-o</text><text x="8" y="178" class="l">main.o joins at the linker</text>
+</svg>

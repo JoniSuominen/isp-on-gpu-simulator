@@ -9,14 +9,18 @@ function chunk(type, data) {
   return out;
 }
 
-// Wrap 8-bit grayscale pixels as PNG so VS Code can open them.
-export function grayPng(width, height, pixels) {
+// Wrap 8-bit pixels as PNG so VS Code can open them.
+export const grayPng = (width, height, pixels) => png(width, height, pixels, 1);
+export const rgbPng = (width, height, pixels) => png(width, height, pixels, 3);
+
+function png(width, height, pixels, channels) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header[8] = 8;
+  header[9] = channels === 3 ? 2 : 0;
   const rows = [];
-  for (let y = 0; y < height; y++) rows.push(Buffer.from([0]), pixels.subarray(y * width, (y + 1) * width));
+  for (let y = 0; y < height; y++) rows.push(Buffer.from([0]), pixels.subarray(y * width * channels, (y + 1) * width * channels));
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0)),

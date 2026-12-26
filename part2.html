@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Part 2: First pixels on the GPU</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">Course map</a> · <a href="part1.html">Part 1</a> · <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator">Code on GitHub</a></header>
+<main>
+<h1 id="part-2-first-pixels-on-the-gpu">Part 2: First pixels on the GPU</h1>
+<p>By the end, your simulator removes the black level and balances the colors on the GPU. You write every kernel yourself.</p>
+<figure><img src="img/before-after.png" alt="Two versions of the same twelve patches. The left one is green and hazy, the right one has neutral grays."><figcaption>Your scene before and after this part. The checker merges each 2×2 group of pixels to preview color. You write a proper demosaic in Part 4.</figcaption></figure>
+<h2 id="setup">Setup</h2>
+<p>You need an NVIDIA GPU and the CUDA Toolkit, in the same Linux or WSL terminal as Part 1. Check whether you already have it:</p>
+<div class="code"><pre tabindex="0"><code>/usr/local/cuda/bin/nvcc --version</code></pre></div>
+<p>If that prints a version, put <code>nvcc</code> on your path and open a new terminal:</p>
+<div class="code"><pre tabindex="0"><code>echo 'export PATH=/usr/local/cuda/bin:$PATH' &gt;&gt; ~/.bashrc</code></pre></div>
+<p>If not, follow NVIDIA's guide for <a href="https://docs.nvidia.com/cuda/wsl-user-guide/index.html">WSL</a> or <a href="https://docs.nvidia.com/cuda/cuda-installation-guide-linux/">Linux</a>. On WSL, install the toolkit only. The graphics driver belongs on the Windows side.</p>
+<details id="ex-2-1" open><summary>2.1 Give each thread a number</summary>
+<p>This one stands alone. You can do it before finishing Part 1.</p>
+<p>A <strong>kernel</strong> is a function that many GPU threads run at once. Here is a complete program where four threads each write a 7:</p>
+<div class="code"><pre tabindex="0"><code>#include &lt;cuda_runtime.h&gt;
+#include &lt;iostream&gt;
+
+__global__ void fill(int* out) {
+  out[threadIdx.x] = 7;
+}
+
+int main() {
+  int* gpu = nullptr;
+  cudaMalloc(&amp;gpu, 4 * sizeof(int));  // memory on the GPU
+  fill&lt;&lt;&lt;1, 4&gt;&gt;&gt;(gpu);                // 1 block of 4 threads
+
+  int cpu[4];
+  cudaMemcpy(cpu, gpu, sizeof(cpu), cudaMemcpyDeviceToHost);
+  cudaFree(gpu);
+  for (int value : cpu) std::cout &lt;&lt; value &lt;&lt; ' ';
+  std::cout &lt;&lt; '\n';
+}</code></pre></div>
+<p>Threads come in <strong>blocks</strong>. <code>threadIdx.x</code> starts again at 0 in every block, so on its own it is not a unique number.</p>
+<figure><img src="img/threads.svg" alt="Two blocks of eight threads. Inside each block threadIdx runs from 0 to 7. The slots below run from 0 to 15."><figcaption>Thread 3 of block 1 owns slot 11.</figcaption></figure>
+<p>Create <code>isp/cuda/ids.cu</code>. Launch <strong>2 blocks of 8 threads</strong>. Each thread writes its own slot number, and the program prints:</p>
+<div class="code"><pre tabindex="0"><code>0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15</code></pre></div>
+<p>You need <code>blockIdx.x</code> (which block) and <code>blockDim.x</code> (threads per block).</p>
+<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/cuda/ids.cu -o isp/build/ids</code></pre></div>
+<p>Check: <code>node isp/check.mjs 2.1</code></p>
+<p><strong>Try this:</strong> use only <code>threadIdx.x</code>. Predict what slots 8 to 15 will print, then run it. Nobody wrote them, so you see whatever was in that memory.</p>
+<p><strong>Look inside:</strong> <code>nvcc</code> is a toolchain too. It sends normal C++ to <code>g++</code> and compiles kernels itself. Run <code>nvcc -ptx isp/cuda/ids.cu -o isp/build/ids.ptx</code> and open the result: that is assembly for the GPU. Search for <code>tid.x</code>.</p>
+</details>
+<details id="ex-2-2" open><summary>2.2 Black level on the CPU</summary>
+<p>A sensor does not output 0 in the dark. This one outputs about 64. Subtract it, starting on the CPU so you have a correct answer to compare the GPU against.</p>
+<div class="code"><pre tabindex="0"><code>isp black isp/data/scene.raw 256 192 64 isp/build/black.raw</code></pre></div>
+<ul><li>Output has the same format as the input: 16-bit, little-endian, no header.</li><li>A pixel below the black level becomes 0.</li></ul>
+<figure><img src="img/wrap-bug.png" alt="Left: dark gaps between patches. Right: the same image with white specks scattered over the dark gaps."><figcaption>A level of 80, too high for this scene. Left: correct. Right: white specks where <code>70 - 80</code> was stored as 65526, because <code>uint16_t</code> has no negative numbers.</figcaption></figure>
+<p>Check: <code>node isp/check.mjs 2.2</code></p>
+</details>
+<details id="ex-2-3" open><summary>2.3 Black level on the GPU</summary>
+<p>Same job, now with one thread per pixel:</p>
+<div class="code"><pre tabindex="0"><code>isp black-gpu isp/data/scene.raw 256 192 64 isp/build/black-gpu.raw</code></pre></div>
+<p>The GPU has its own memory, so the work takes four steps:</p>
+<figure><img src="img/copy.svg" alt="Pixels are copied from CPU memory to GPU memory, the kernel runs there, and the result is copied back."><figcaption>Allocate, copy in, run, copy out. Then free the memory.</figcaption></figure>
+<p>Keep CUDA out of <code>main.cpp</code>. It only needs to see a normal function:</p>
+<div class="code"><pre tabindex="0"><code>// isp/src/black_level_gpu.hpp
+#pragma once
+#include &lt;cstdint&gt;
+#include &lt;vector&gt;
+
+std::vector&lt;std::uint16_t&gt; black_level_gpu(const std::vector&lt;std::uint16_t&gt;&amp; pixels, int level);</code></pre></div>
+<p>Write the kernel and this function in <code>isp/src/black_level_gpu.cu</code>. Two things to get right:</p>
+<ul><li><strong>Round the block count up.</strong> With 256 threads per block, 15 pixels still need 1 block, and 257 need 2.</li><li><strong>Then stop the extra threads.</strong> Pass the pixel count to the kernel and return early if a thread's number is past the end.</li></ul>
+<p><code>nvcc</code> compiles both kinds of file:</p>
+<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/src/*.cpp isp/src/*.cu -o isp/build/isp</code></pre></div>
+<p>CUDA calls fail silently unless you look. Wrap each one:</p>
+<div class="code"><pre tabindex="0"><code>void check(cudaError_t status) {
+  if (status != cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
+}</code></pre></div>
+<p>A launch returns nothing, so call <code>check(cudaGetLastError())</code> right after it.</p>
+<p>Check: <code>node isp/check.mjs 2.3</code></p>
+<p>It compares your pixels with the right answer. It can't see where you computed them.</p>
+<p><strong>Try this:</strong> pass <code>pixels.data()</code> straight to the kernel instead of the GPU copy. That is a CPU address. Read the error you get, because you will meet it again.</p>
+</details>
+<details id="ex-2-4" open><summary>2.4 White balance in 2D</summary>
+<p>The sensor is more sensitive to green than to red or blue, so gray looks green. Multiply each color by its own gain:</p>
+<div class="code"><pre tabindex="0"><code>isp wb-gpu isp/build/black-gpu.raw 256 192 1.8125 1 1.4375 isp/build/wb.raw</code></pre></div>
+<p>The three numbers are the gains for red, green and blue. Which one a pixel needs depends on where it sits:</p>
+<figure><img src="img/bayer.png" alt="A zoomed piece of the raw image beside the same pixels tinted by filter color: red and green alternate on even rows, green and blue on odd rows."><figcaption>Your data, 16 × 12 pixels, brightened. Even row, even column is red. Odd row, odd column is blue. The rest are green.</figcaption></figure>
+<p>So each thread now needs an x and a y. Launch 8 × 8 blocks with <code>dim3</code>:</p>
+<div class="code"><pre tabindex="0"><code>const dim3 block(8, 8);
+const dim3 grid(blocks_across, blocks_down);
+my_kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(/* ... */);</code></pre></div>
+<p><code>threadIdx</code>, <code>blockIdx</code> and <code>blockDim</code> have a <code>.y</code> that works just like <code>.x</code>.</p>
+<figure><img src="img/blocks-2d.svg" alt="A 10 by 6 image covered by two 8 by 8 blocks. Most of the second block lies outside the image."><figcaption>A 10 × 6 image needs two blocks. The gray threads have no pixel and must return.</figcaption></figure>
+<ul><li>Round to the nearest whole number: add <code>0.5f</code>, then convert to an integer.</li><li>Limit the result to 1023.</li><li>Put it in <code>isp/src/white_balance_gpu.cu</code>, with its own small header.</li></ul>
+<p>Check: <code>node isp/check.mjs 2.4</code></p>
+<p>On success, open <code>isp/build/before.png</code> and <code>isp/build/after.png</code>. That is your GPU code at work.</p>
+</details>
+<details id="ex-2-5" open><summary>2.5 Free GPU memory automatically</summary>
+<p>If <code>check</code> throws between <code>cudaMalloc</code> and <code>cudaFree</code>, the memory leaks. A <code>std::vector</code> cleans up after itself; make a GPU version that does too.</p>
+<p>Example, the same idea for a C file:</p>
+<div class="code"><pre tabindex="0"><code>class File {
+public:
+  explicit File(const char* path) : file_(std::fopen(path, &quot;rb&quot;)) {
+    if (!file_) throw std::runtime_error(&quot;could not open file&quot;);
+  }
+  ~File() { std::fclose(file_); }  // runs on return and on throw
+
+  File(const File&amp;) = delete;             // two owners would close it twice
+  File&amp; operator=(const File&amp;) = delete;
+
+  std::FILE* get() const { return file_; }
+
+private:
+  std::FILE* file_;
+};</code></pre></div>
+<p>Write <code>isp/src/gpu_buffer.hpp</code> with a class template <code>GpuBuffer&lt;T&gt;</code>:</p>
+<ul><li><code>GpuBuffer&lt;float&gt; buffer(count)</code> allocates room for <code>count</code> values, and throws <code>std::runtime_error</code> if it can't.</li><li><code>data()</code> returns the GPU pointer. <code>size()</code> returns the count.</li><li>It can't be copied, and it frees its memory when it goes out of scope.</li></ul>
+<p>The supplied <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/tests/gpu_buffer_test.cu">test</a> creates 16 buffers of 64 MB, one after another, then asks the GPU how much memory is free. If you forgot to free them, 1 GB is missing.</p>
+<div class="code"><pre tabindex="0"><code>nvcc -std=c++20 -g isp/tests/gpu_buffer_test.cu -o isp/build/gpu_buffer_test</code></pre></div>
+<p>Check: <code>node isp/check.mjs 2.5</code></p>
+<p>Then use <code>GpuBuffer</code> in both of your <code>.cu</code> files, rebuild <code>isp</code>, and run the check again. There should be no <code>cudaFree</code> left in them.</p>
+</details>
+<p>Done? Commit. You have written three kernels, and two of them are real camera processing.</p>
+<h2 id="if-you-get-stuck">If you get stuck</h2>
+<p>Text only, no videos. Links checked 2026-12-27.</p>
+<ul><li>2.1 and 2.3: <a href="https://developer.nvidia.com/blog/even-easier-introduction-cuda/">An even easier introduction to CUDA</a> (worked tutorial)</li><li>2.3: <a href="https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/intro-to-cuda-cpp.html">error checking and launches</a> (NVIDIA's guide)</li><li>2.5: <a href="https://www.learncpp.com/cpp-tutorial/destructors/">destructors</a> and <a href="https://www.learncpp.com/cpp-tutorial/class-templates/">class templates</a> (worked tutorials)</li><li>More practice: <a href="https://github.com/srush/GPU-Puzzles">GPU Puzzles</a> (unsolved exercises in Python; 1 to 7 cover the ideas in this part)</li></ul>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

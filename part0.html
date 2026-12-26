@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Part 0: What happens when you compile</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="index.html">Course map</a> · <a href="part1.html">Part 1</a> · <a href="https://github.com/JoniSuominen/isp-on-gpu-simulator">Code on GitHub</a></header>
+<main>
+<h1 id="part-0-what-happens-when-you-compile">Part 0: What happens when you compile</h1>
+<p><code>g++ main.cpp</code> looks like one step. It is four. Here you run each one yourself and look at what comes out, so later errors tell you where to look.</p>
+<figure><img src="img/toolchain.svg" alt="Source code goes through the preprocessor, compiler, assembler and linker. Each step writes a file."><figcaption>One command runs all four tools. You can stop after any of them.</figcaption></figure>
+<p>Already comfortable with compilers and linkers? Do 0.1, then go to <a href="part1.html">Part 1</a>.</p>
+<h2 id="setup">Setup</h2>
+<p>You need Git, <a href="https://nodejs.org/">Node</a> 22.2 or newer, an editor and a C++20 compiler. No GPU yet.</p>
+<ul><li><strong>Windows:</strong> use WSL, which runs Linux inside Windows. Run <code>wsl --install</code> in PowerShell as administrator and reboot if asked. Do everything else in the Ubuntu terminal, and clone into your Linux home folder, not <code>/mnt/c</code>.</li><li><strong>Linux, including WSL:</strong> install GCC and Git. On Ubuntu: <code>sudo apt update &amp;&amp; sudo apt install build-essential git</code>. Ubuntu's own Node package may be too old; install <a href="https://github.com/nvm-sh/nvm#installing-and-updating">nvm</a>, then run <code>nvm install 22</code>.</li><li><strong>Mac:</strong> run <code>xcode-select --install</code>.</li></ul>
+<p>Then get the code:</p>
+<div class="code"><pre tabindex="0"><code>git clone https://github.com/JoniSuominen/isp-on-gpu-simulator.git
+cd isp-on-gpu-simulator</code></pre></div>
+<p>Run every command from the repository's top folder. To edit from WSL, install VS Code on Windows with its <strong>WSL</strong> extension, then run <code>code .</code> in that folder.</p>
+<details id="ex-0-1" open><summary>0.1 Check your tools</summary>
+<div class="code"><pre tabindex="0"><code>node isp/check.mjs 0.1</code></pre></div>
+<p>It looks for Git and a compiler that understands C++20. If something is missing, it says what.</p>
+</details>
+<details id="ex-0-2" open><summary>0.2 Stop after every step</summary>
+<p><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/gain.cpp"><code>isp/lab/gain.cpp</code></a> holds one small function. Take it through the first three steps:</p>
+<div class="code"><pre tabindex="0"><code>mkdir -p isp/build
+g++ -E isp/lab/gain.cpp -o isp/build/gain.ii
+g++ -std=c++20 -S isp/build/gain.ii -o isp/build/gain.s
+g++ -c isp/build/gain.s -o isp/build/gain.o</code></pre></div>
+<p>Open each file before you make the next one:</p>
+<ul><li>**<code>gain.ii</code>, preprocessed:** still C++. Where did <code>#include &quot;gain.hpp&quot;</code> go? What happened to <code>WHITE</code>?</li><li>**<code>gain.s</code>, assembly:** instructions for your processor, as text. Find the multiplication and the number 1023.</li><li>**<code>gain.o</code>, object file:** the same instructions as bytes. Your editor shows nonsense, so use <code>objdump -d isp/build/gain.o</code>.</li></ul>
+<p>Check: <code>node isp/check.mjs 0.2</code></p>
+<p><strong>Try this:</strong> run the second command again with <code>-O2</code> and compare. The optimizer keeps values in registers and drops the trips to memory.</p>
+</details>
+<details id="ex-0-3" open><summary>0.3 Link two files</summary>
+<p><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/main.cpp"><code>main.cpp</code></a> calls <code>apply_gain</code>, but the code for it is in the other file. Compile <code>main.cpp</code> straight to an object file, then list the names in both:</p>
+<div class="code"><pre tabindex="0"><code>g++ -std=c++20 -c isp/lab/main.cpp -o isp/build/main.o
+nm -C isp/build/main.o | grep apply_gain
+nm -C isp/build/gain.o | grep apply_gain</code></pre></div>
+<p><code>T</code> means &quot;the code is here&quot;. <code>U</code> means &quot;undefined: I need this from somewhere else&quot;.</p>
+<figure><img src="img/symbols.svg" alt="main.o has apply_gain marked U, gain.o has it marked T. The linker connects them into the program lab."><figcaption>The linker matches every U with a T.</figcaption></figure>
+<p>First try to link without <code>gain.o</code> and read the error:</p>
+<div class="code"><pre tabindex="0"><code>g++ isp/build/main.o -o isp/build/lab</code></pre></div>
+<p>Now add <code>gain.o</code> to that command so it works. <code>isp/build/lab</code> should print <code>300</code>.</p>
+<p>Check: <code>node isp/check.mjs 0.3</code></p>
+</details>
+<details id="ex-0-4" open><summary>0.4 Which tool is complaining?</summary>
+<p>Knowing who printed an error tells you where to look. These three files each fail in a different step:</p>
+<ul><li><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/broken_a.cpp"><code>broken_a.cpp</code></a></li><li><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/broken_b.cpp"><code>broken_b.cpp</code></a></li><li><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/broken_c.cpp"><code>broken_c.cpp</code></a></li></ul>
+<p>Read each one and guess first. Then run the steps one at a time, as in 0.2, and see which one stops. Write your answers in <code>isp/build/answers.txt</code>, one line per file, using <code>preprocessor</code>, <code>compiler</code> or <code>linker</code>:</p>
+<div class="code"><pre tabindex="0"><code>a: ...
+b: ...
+c: ...</code></pre></div>
+<p>Check: <code>node isp/check.mjs 0.4</code></p>
+</details>
+<details id="ex-0-5" open><summary>0.5 Catch a bug the compiler can't see</summary>
+<p><a href="https://github.com/JoniSuominen/isp-on-gpu-simulator/blob/main/isp/lab/sum.cpp"><code>isp/lab/sum.cpp</code></a> adds four numbers and should print <code>100</code>. It compiles without a warning, and it is wrong.</p>
+<div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g isp/lab/sum.cpp -o isp/build/sum
+./isp/build/sum</code></pre></div>
+<p>It may even print <code>100</code>, by luck. Build it again with the <strong>address sanitizer</strong>, which checks every memory access while the program runs:</p>
+<div class="code"><pre tabindex="0"><code>g++ -std=c++20 -Wall -Wextra -g -fsanitize=address isp/lab/sum.cpp -o isp/build/sum
+./isp/build/sum</code></pre></div>
+<figure><img src="img/overflow.svg" alt="Four pixels in a row, then a fifth box marked as outside the array. The loop reads all five."><figcaption>The loop reads one value too many.</figcaption></figure>
+<p>The report is long. You need two lines: the first, which names the problem, and the first one that mentions <code>sum.cpp</code>, which gives the line number. <code>-g</code> is what puts line numbers in the program.</p>
+<p>Fix the bug and rebuild with the sanitizer still on.</p>
+<p>Check: <code>node isp/check.mjs 0.5</code></p>
+</details>
+<p>Done? Commit. When a build fails from now on, ask first: which of the four tools said that?</p>
+<p>Next: <a href="part1.html">Part 1, see a raw image</a>.</p>
+<h2 id="if-you-get-stuck">If you get stuck</h2>
+<p>Text only, no videos. Links checked 2026-12-27.</p>
+<ul><li>0.2 and 0.3: <a href="https://www.learncpp.com/cpp-tutorial/introduction-to-the-compiler-linker-and-libraries/">compiler, linker and libraries</a> (worked tutorial)</li><li>0.2: <a href="https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html">GCC options for each step</a> (reference)</li><li>0.2: <a href="https://godbolt.org/">Compiler Explorer</a> (a tool: type C++ and see the assembly change)</li><li>0.5: <a href="https://github.com/google/sanitizers/wiki/AddressSanitizer">AddressSanitizer</a> (reference)</li></ul>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

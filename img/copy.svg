@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" width="640" height="200" role="img"><title>Copy in, run, copy out</title>
+<style>
+svg{--ink:#14161a;--line:#9aa6a8;--fill:#eef4f4;--on:#f2b632;--off:#d9dddd;background:#fff}
+@media(prefers-color-scheme:dark){svg{--ink:#e8eeee;--line:#5d7175;--fill:#1b2b2f;--off:#39464a;background:#0d1416}}
+text{font:16px system-ui,sans-serif;fill:var(--ink);text-anchor:middle}.l{text-anchor:start}.k{fill:#14161a;font-weight:700}
+rect{fill:var(--fill);stroke:var(--line)}.on{fill:var(--on)}.off{fill:var(--off)}.none{fill:none;stroke:var(--ink);stroke-width:2.5}
+path{fill:none;stroke:var(--ink);stroke-width:2}.tip{fill:var(--ink);stroke:none}
+</style>
+<text x="120" y="24">CPU memory</text><text x="520" y="24">GPU memory</text><rect x="30" y="40" width="180" height="44"/><text x="120" y="68">pixels</text><rect x="30" y="134" width="180" height="44"/><text x="120" y="162">result</text><rect x="430" y="40" width="180" height="44"/><text x="520" y="68">pixels</text><rect x="430" y="134" width="180" height="44"/><text x="520" y="162">result</text><path d="M214 62L418.0 62.0"/><path class="tip" d="M426 62L415.2 56.8L415.2 67.2Z"/><text x="320" y="52">1. copy in</text><path d="M520 86L520.0 124.0"/><path class="tip" d="M520 132L525.2 121.2L514.8 121.2Z"/><text style="text-anchor:end" x="508" y="116">2. kernel</text><path d="M426 156L222.0 156.0"/><path class="tip" d="M214 156L224.8 161.2L224.8 150.8Z"/><text x="320" y="146">3. copy out</text>
+</svg>

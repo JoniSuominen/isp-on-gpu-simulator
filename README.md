@@ -8,4 +8,6 @@ A hands-on C++ and CUDA course. You build one program that turns raw camera sens
 git clone https://github.com/JoniSuominen/isp-on-gpu-simulator.git
 ```
 
-Part 1 is ready. It needs a C++20 compiler and Node 22.2 or newer, and no GPU. All image data is synthetic and generated on your machine.
+![The same sensor data, raw and developed](img/raw-to-color.png)
+
+Parts 0 to 2 are ready. Parts 0 and 1 need a C++20 compiler and Node 22.2 or newer. Part 2 also needs an NVIDIA GPU and the CUDA Toolkit. All image data is synthetic and generated on your machine.

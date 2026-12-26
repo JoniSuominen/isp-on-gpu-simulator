@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 190" width="640" height="190" role="img"><title>The linker connects apply_gain in main.o to gain.o</title>
+<style>
+svg{--ink:#14161a;--line:#9aa6a8;--fill:#eef4f4;--on:#f2b632;--off:#d9dddd;background:#fff}
+@media(prefers-color-scheme:dark){svg{--ink:#e8eeee;--line:#5d7175;--fill:#1b2b2f;--off:#39464a;background:#0d1416}}
+text{font:16px system-ui,sans-serif;fill:var(--ink);text-anchor:middle}.l{text-anchor:start}.k{fill:#14161a;font-weight:700}
+rect{fill:var(--fill);stroke:var(--line)}.on{fill:var(--on)}.off{fill:var(--off)}.none{fill:none;stroke:var(--ink);stroke-width:2.5}
+path{fill:none;stroke:var(--ink);stroke-width:2}.tip{fill:var(--ink);stroke:none}
+</style>
+<text x="116" y="24">main.o</text><rect x="16" y="36" width="200" height="40"/><text x="116" y="62">T  main</text><rect x="16" y="76" width="200" height="40" class="on"/><text x="116" y="102" class="k">U  apply_gain(int, int)</text><text x="524" y="24">gain.o</text><rect x="424" y="76" width="200" height="40" class="on"/><text x="524" y="102" class="k">T  apply_gain(int, int)</text><path d="M220 96L412.0 96.0"/><path class="tip" d="M420 96L409.2 90.8L409.2 101.2Z"/><text x="320" y="86">found here</text><text x="320" y="160">No matching T? "undefined reference to apply_gain"</text>
+</svg>
